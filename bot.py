@@ -29,7 +29,10 @@ def get_price_via_jina(product_url):
         print("ERROR: JINA_API_KEY is missing")
         return None
     
-    jina_api_url = "https://r.jina.ai/" + product_url
+    # ИСПРАВЛЕНИЕ: Добавляем параметры wait_for_selector и timeout
+    # Это заставляет Jina ждать загрузки конкретного элемента с ценой
+    jina_api_url = "https://r.jina.ai/" + product_url + "?wait_for_selector=.price&timeout=15"
+    
     headers = {
         'Authorization': 'Bearer ' + JINA_KEY,
         'X-With-Generated-Alt': 'true'
@@ -38,10 +41,9 @@ def get_price_via_jina(product_url):
     result_price = None
     error_occurred = False
     
-    # Запрос к Jina
     try:
         print("Requesting Jina for: " + product_url)
-        r = requests.get(jina_api_url, headers=headers, timeout=20)
+        r = requests.get(jina_api_url, headers=headers, timeout=30) # Увеличиваем таймаут запроса
         
         if r.status_code != 200:
             print("Jina error status: " + str(r.status_code))
@@ -51,7 +53,6 @@ def get_price_via_jina(product_url):
         print("Connection error: " + str(e))
         error_occurred = True
     
-    # Если была ошибка запроса - выходим
     if error_occurred:
         return None
         
@@ -99,7 +100,6 @@ def get_price_via_jina(product_url):
     return result_price
 
 def main():
-    # Чтение JSON
     products = []
     try:
         with open('products.json', 'r', encoding='utf-8') as f:
@@ -142,5 +142,4 @@ def main():
         time.sleep(3)
 
 if __name__ == "__main__":
-    main()          
-   
+    main()
