@@ -7,17 +7,7 @@ import re
 
 TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 CHAT_ID = os.getenv('CHAT_ID')
-
-JINA_KEY = None
-for key, value in os.environ.items():
-    if 'JINA' in key.upper() and ('KEY' in key.upper() or 'TOKEN' in key.upper()):
-        JINA_KEY = value
-        print(f"✅ Найден ключ Jina: {key}")
-        break
-
-if not JINA_KEY:
-    safe_keys = [k for k in os.environ.keys() if not k.startswith('RUNNER_') and not k.startswith('GITHUB_')]
-    print(f"❌ Ключ Jina НЕ найден! Видимые переменные: {safe_keys}")
+JINA_KEY = os.getenv('JINA_API_KEY')
 
 def send_msg(text):
     if not TOKEN or not CHAT_ID:
@@ -57,13 +47,16 @@ def get_price_via_jina(query):
             return None
             
         text_content = r.text
+        
+        # Для отладки: выводим первые 500 символов ответа Jina
+        # print(f"DEBUG TEXT: {text_content[:500]}") 
+        
         prices = []
         
-        # Простой поиск цен без сложных группировок
-        pattern = r'\d[\d\s.,]*zł'
-        matches = re.findall(pattern, text_content)
-        
-        for m in matches:
+        # ПАТТЕРН 1: Ищем цены со знаком zł (стандартный)
+        pattern_zl = r'\d[\d\s.,]*zł'
+        matches_zl = re.findall(pattern_zl, text_content)
+        for m in matches_zl:
             clean_str = re.sub(r'[^\d.,]', '', m).replace(',', '.')
             try:
                 price_val = float(clean_str)
@@ -72,11 +65,27 @@ def get_price_via_jina(query):
             except ValueError:
                 continue
         
+        # ПАТТЕРН 2: Если не нашли, ищем просто числа с запятой (польский формат цен)
+        # Например: "4 299,00" или "4299,00"
+        if not prices:
+            pattern_num = r'\b\d{1,3}(?:[\s.]?\d{3})*,\d{2}\b'
+            matches_num = re.findall(pattern_num, text_content)
+            for m in matches_num:
+                clean_str = m.replace(' ', '').replace('.', '').replace(',', '.')
+                try:
+                    price_val = float(clean_str)
+                    if 50 < price_val < 100000:
+                        prices.append(price_val)
+                except ValueError:
+                    continue
+        
         if prices:
             result_price = min(prices)
             print(f"✅ Найдено предложений: {len(prices)}. Мин. цена: {result_price} zł")
         else:
-            print("Цены не найдены в тексте")
+            print("⚠️ Цены не найдены ни по одному паттерну.")
+            # Включаем отладку при следующем запуске, если снова не найдет
+            # print(f"ПЕРВЫЕ 300 СИМВОЛОВ ОТВЕТА:\n{text_content[:300]}")
             
     except Exception as e:
         print(f"Критическая ошибка Jina: {e}")
@@ -115,4 +124,4 @@ def main():
         time.sleep(3)
 
 if __name__ == "__main__":
-    main()    
+    main()
