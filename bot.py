@@ -7,7 +7,20 @@ import re
 
 TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 CHAT_ID = os.getenv('CHAT_ID')
-JINA_KEY = os.getenv('JINA_API_KEY')
+
+# УМНЫЙ ПОИСК КЛЮЧА JINA
+# Ищем любую переменную, содержащую 'JINA' и 'KEY' или 'TOKEN'
+JINA_KEY = None
+for key, value in os.environ.items():
+    if 'JINA' in key.upper() and ('KEY' in key.upper() or 'TOKEN' in key.upper()):
+        JINA_KEY = value
+        print(f"✅ Найден ключ в переменной: {key}")
+        break
+
+if not JINA_KEY:
+    # Если не нашли по имени, выводим список ВСЕХ переменных для отладки
+    all_keys = [k for k in os.environ.keys() if not k.startswith('RUNNER_') and not k.startswith('GITHUB_')]
+    print(f"❌ Ключ Jina не найден! Доступные переменные: {all_keys}")
 
 def send_msg(text):
     if not TOKEN or not CHAT_ID:
@@ -22,13 +35,11 @@ def send_msg(text):
 
 def get_price_via_jina(query):
     if not JINA_KEY:
-        print("Ошибка: Не настроен JINA_API_KEY")
+        print("❌ Прерывание: Ключ Jina отсутствует.")
         return None
         
     encoded_query = urllib.parse.quote(query)
     ceneo_url = f"https://www.ceneo.pl/;szukaj={encoded_query}"
-    
-    # Используем официальный endpoint с ключом
     jina_url = f"https://r.jina.ai/{ceneo_url}"
     
     headers = {
@@ -37,71 +48,13 @@ def get_price_via_jina(query):
     }
     
     try:
-        print(f"Запрос через Jina Reader (с ключом)...")
+        print(f"Запрос через Jina Reader...")
         r = requests.get(jina_url, headers=headers, timeout=20)
         
         if r.status_code != 200:
-            print(f"Jina вернула ошибку: {r.status_code} - {r.text[:100]}")
+            print(f"Jina ошибка {r.status_code}: {r.text[:150]}")
             return None
             
         text = r.text
         prices = []
-        
-        # Ищем цены в очищенном тексте от Jina
-        matches = re.findall(r'(\d{1,3}(?:\s?\d{3})*[.,]\d{2})\s*zł', text)
-        
-        for m in matches:
-            clean = m.replace(' ', '').replace(',', '.')
-            try:
-                p = float(clean)
-                if 50 < p < 100000:
-                    prices.append(p)
-            except:
-                continue
-        
-        if prices:
-            min_p = min(prices)
-            print(f"Найдено цен: {len(prices)}. Минимальная: {min_p} zł")
-            return min_p
-        else:
-            print("Цены не найдены в ответе Jina.")
-            return None
-            
-    except Exception as e:
-        print(f"Ошибка Jina: {e}")
-        return None
-
-def main():
-    with open('products.json', 'r', encoding='utf-8') as f:
-        products = json.load(f)
-        
-    print(f"Проверка {len(products)} товаров через Jina...")
-    
-    for p in products:
-        name = p['name']
-        target = p['target_price']
-        
-        print(f"\n--- {name} ---")
-        price = get_price_via_jina(name)
-        
-        if price is not None:
-            print(f"Текущая: {price}, Цель: {target}")
-            if price <= target:
-                msg = (
-                    f"🔥 <b>СКИДКА НАЙДЕНА!</b>\n\n"
-                    f"<b>{name}</b>\n"
-                    f"Цена: <b>{price} zł</b>\n"
-                    f"Цель: {target} zł\n"
-                    f"Ссылка: https://www.ceneo.pl/;szukaj={urllib.parse.quote(name)}"
-                )
-                send_msg(msg)
-        else:
-            print("Не удалось получить цену.")
-            
-        time.sleep(3)
-
-if __name__ == "__main__":
-    main()
-
-if __name__ == "__main__":
-    main()
+        matches = re.findall(r'(\d{1,3}(?:\s
