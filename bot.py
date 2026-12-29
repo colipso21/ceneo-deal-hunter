@@ -1,5 +1,4 @@
 import requests
-from bs4 import BeautifulSoup
 import json
 import os
 import time
@@ -20,78 +19,70 @@ def send_msg(text):
     except Exception as e:
         print(f"Telegram Error: {e}")
 
-def get_price_duckduckgo(query):
+def get_price_via_jina(query):
+    # Формируем ссылку на поиск Ceneo
     encoded_query = urllib.parse.quote(query)
-    # Используем DuckDuckGo Shopping (менее защищен, чем Google)
-    url = f"https://duckduckgo.com/shopping?q={encoded_query}&kl=pl-pl&ia=shopping"
+    ceneo_url = f"https://www.ceneo.pl/;szukaj={encoded_query}"
+    
+    # Используем Jina Reader для обхода защиты Ceneo
+    # Jina зайдет на сайт как браузер и вернет чистый текст
+    jina_url = f"https://r.jina.ai/{ceneo_url}"
     
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8'
+        'X-With-Generated-Alt': 'true' # Опционально: улучшает описание картинок
     }
     
     try:
-        print(f"Запрос к DuckDuckGo Shopping...")
-        r = requests.get(url, headers=headers, timeout=15)
+        print(f"Запрос через Jina Reader...")
+        r = requests.get(jina_url, headers=headers, timeout=20)
         
         if r.status_code != 200:
-            print(f"DuckDuckGo вернул ошибку: {r.status_code}")
+            print(f"Jina вернула ошибку: {r.status_code}")
             return None
             
-        soup = BeautifulSoup(r.text, 'html.parser')
+        text = r.text
         prices = []
         
-        # DDG часто хранит цены в data-атрибутах или скриптах
-        # Ищем все элементы, которые могут содержать цену
-        script_tags = soup.find_all('script')
-        for tag in script_tags:
-            if tag.string and 'price' in tag.string.lower():
-                # Ищем паттерн цены в скриптах
-                matches = re.findall(r'"price"\s*:\s*(\d+[.,]\d+)', tag.string)
-                for m in matches:
-                    clean = m.replace(',', '.')
-                    try:
-                        p = float(clean)
-                        if 50 < p < 50000:
-                            prices.append(p)
-                    except:
-                        continue
+        # Ищем цены в очищенном тексте
+        # Jina обычно форматирует текст очень чисто, поэтому регулярка сработает отлично
+        matches = re.findall(r'(\d{1,3}(?:\s?\d{3})*[.,]\d{2})\s*zł', text)
         
-        # Резервный поиск по тексту страницы
-        if not prices:
-            text = soup.get_text()
-            matches = re.findall(r'(\d{1,3}(?:\s?\d{3})*[.,]\d{2})\s*zł', text)
-            for m in matches:
-                clean = m.replace(' ', '').replace(',', '.')
-                try:
-                    prices.append(float(clean))
-                except:
-                    continue
+        for m in matches:
+            clean = m.replace(' ', '').replace(',', '.')
+            try:
+                p = float(clean)
+                # Фильтруем адекватные цены (от 50 до 100000 злотых)
+                if 50 < p < 100000:
+                    prices.append(p)
+            except:
+                continue
         
         if prices:
             min_p = min(prices)
-            print(f"Найдено предложений: {len(prices)}. Мин. цена: {min_p} zł")
+            print(f"Найдено цен: {len(prices)}. Минимальная: {min_p} zł")
             return min_p
         else:
-            print("Цены не найдены в DuckDuckGo.")
+            print("Цены не найдены в ответе Jina.")
+            # Для отладки можно раскомментировать следующую строку, чтобы видеть текст
+            # print(text[:500]) 
             return None
             
     except Exception as e:
-        print(f"Ошибка парсинга DuckDuckGo: {e}")
+        print(f"Ошибка Jina: {e}")
         return None
 
 def main():
     with open('products.json', 'r', encoding='utf-8') as f:
         products = json.load(f)
         
-    print(f"Проверка {len(products)} товаров через DuckDuckGo...")
+    print(f"Проверка {len(products)} товаров через Jina...")
     
     for p in products:
         name = p['name']
         target = p['target_price']
         
         print(f"\n--- {name} ---")
-        price = get_price_duckduckgo(name)
+        price = get_price_via_jina(name)
         
         if price is not None:
             print(f"Текущая: {price}, Цель: {target}")
@@ -101,7 +92,7 @@ def main():
                     f"<b>{name}</b>\n"
                     f"Цена: <b>{price} zł</b>\n"
                     f"Цель: {target} zł\n"
-                    f"Искать на Ceneo: https://www.ceneo.pl/;szukaj={urllib.parse.quote(name)}"
+                    f"Ссылка: https://www.ceneo.pl/;szukaj={urllib.parse.quote(name)}"
                 )
                 send_msg(msg)
         else:
