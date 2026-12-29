@@ -28,7 +28,9 @@ def get_price_via_jina(query):
         print("ERROR: JINA_API_KEY is missing")
         return None
     
-    encoded_query = urllib.parse.quote(query)
+    # ИСПРАВЛЕНИЕ: Используем quote_plus вместо quote
+    # Это заменит пробелы на '+', что правильно для Ceneo
+    encoded_query = urllib.parse.quote_plus(query)
     target_url = "https://www.ceneo.pl/;szukaj=" + encoded_query
     jina_api_url = "https://r.jina.ai/" + target_url
     
@@ -40,6 +42,8 @@ def get_price_via_jina(query):
     result_price = None
     try:
         print("Requesting Jina for: " + query)
+        print("Target URL: " + target_url)  # Для проверки в логах
+        
         r = requests.get(jina_api_url, headers=headers, timeout=20)
         
         if r.status_code != 200:
@@ -48,7 +52,7 @@ def get_price_via_jina(query):
             
         text_content = r.text
         
-        # DEBUG: Print first 600 chars to see what Jina returns
+        # DEBUG: Print first 600 chars to verify content
         print("--- DEBUG START (First 600 chars) ---")
         print(text_content[:600])
         print("--- DEBUG END ---")
@@ -67,7 +71,7 @@ def get_price_via_jina(query):
             except ValueError:
                 continue
         
-        # PATTERN 2: Polish number format without currency (e.g. 4 299,00)
+        # PATTERN 2: Polish number format without currency
         if not prices:
             pattern_num = r'\b\d{1,3}(?:[\s.]?\d{3})*,\d{2}\b'
             matches_num = re.findall(pattern_num, text_content)
@@ -112,7 +116,7 @@ def main():
                     "<b>" + name + "</b>\n"
                     "Price: <b>" + str(current_price) + " zł</b>\n"
                     "Target: " + str(target_price) + " zł\n"
-                    "Link: https://www.ceneo.pl/;szukaj=" + urllib.parse.quote(name)
+                    "Link: https://www.ceneo.pl/;szukaj=" + urllib.parse.quote_plus(name)
                 )
                 send_msg(message)
             else:
