@@ -2,19 +2,22 @@ import requests
 import json
 import os
 import time
-import urllib.parse
 import re
 
+# Получаем секреты из окружения GitHub Actions
 TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 CHAT_ID = os.getenv('CHAT_ID')
 JINA_KEY = os.getenv('JINA_API_KEY')
 
 def send_msg(text):
+    """Отправка сообщения в Telegram"""
     if not TOKEN or not CHAT_ID:
         print("ERROR: Missing Telegram credentials")
         return False
+    
     url = "https://api.telegram.org/bot" + TOKEN + "/sendMessage"
     payload = {"chat_id": CHAT_ID, "text": text, "parse_mode": "HTML"}
+    
     try:
         resp = requests.post(url, json=payload)
         print("Telegram status: " + str(resp.status_code))
@@ -23,15 +26,14 @@ def send_msg(text):
         print("Telegram network error: " + str(e))
         return False
 
-def get_price_via_jina_skapiec(query):
+def get_price_via_jina(product_url):
+    """Получение цены через Jina Reader"""
     if not JINA_KEY:
         print("ERROR: JINA_API_KEY is missing")
         return None
     
-    # Ищем на Skąpiec вместо Ceneo
-    encoded_query = urllib.parse.quote_plus(query)
-    target_url = "https://www.skapiec.pl/site/cat/whole/comp/" + encoded_query
-    jina_api_url = "https://r.jina.ai/" + target_url
+    # Формируем запрос к Jina для конкретной страницы Ceneo
+    jina_api_url = "https://r.jina.ai/" + product_url
     
     headers = {
         'Authorization': 'Bearer ' + JINA_KEY,
@@ -40,8 +42,7 @@ def get_price_via_jina_skapiec(query):
     
     result_price = None
     try:
-        print("Requesting Jina for Skapiec: " + query)
-        print("Target URL: " + target_url)
+        print("Requesting Jina for: " + product_url)
         
         r = requests.get(jina_api_url, headers=headers, timeout=20)
         
@@ -51,79 +52,21 @@ def get_price_via_jina_skapiec(query):
             
         text_content = r.text
         
-        # DEBUG: Print first 600 chars
-        print("--- DEBUG START (First 600 chars) ---")
-        print(text_content[:600])
+        # DEBUG: Выводим начало текста, чтобы видеть формат цен
+        print("--- DEBUG START (First 500 chars) ---")
+        print(text_content[:500])
         print("--- DEBUG END ---")
         
         prices = []
         
-        # PATTERN 1: Prices with 'zł'
-        pattern_zl = r'\d[\d\s.,]*zł'
-        matches_zl = re.findall(pattern_zl, text_content)
-        for m in matches_zl:
-            clean_str = re.sub(r'[^\d.,]', '', m).replace(',', '.')
-            try:
-                price_val = float(clean_str)
-                if 50 < price_val < 100000:
-                    prices.append(price_val)
-            except ValueError:
-                continue
+        # ПАТТЕРН 1: Ищем цены рядом со словами zł, zl, złotych
+        # Регулярка ищет: цифры/пробелы/запятые + пробел(опц) + z/l/o/t/y/c/h
+        pattern_currency = r'\d[\d\s.,]*\s*z[łl]?(otych)?'
+        matches_curr = re.findall(pattern_currency, text_content, re.IGNORECASE)
         
-        # PATTERN 2: Polish number format without currency
-        if not prices:
-            pattern_num = r'\b\d{1,3}(?:[\s.]?\d{3})*,\d{2}\b'
-            matches_num = re.findall(pattern_num, text_content)
-            for m in matches_num:
-                clean_str = m.replace(' ', '').replace('.', '').replace(',', '.')
-                try:
-                    price_val = float(clean_str)
-                    if 50 < price_val < 100000:
-                        prices.append(price_val)
-                except ValueError:
-                    continue
+        # findall с группами возвращает кортежи, нам нужно восстановить полные совпадения
+        # Поэтому используем finditer или упрощенный подход ниже:
         
-        if prices:
-            result_price = min(prices)
-            print("SUCCESS: Found " + str(len(prices)) + " prices. Min: " + str(result_price) + " zl")
-        else:
-            print("WARNING: No prices found in text.")
-            
-    except Exception as e:
-        print("CRITICAL JINA ERROR: " + str(e))
-        
-    return result_price
-
-def main():
-    with open('products.json', 'r', encoding='utf-8') as f:
-        products = json.load(f)
-        
-    print("Starting check for " + str(len(products)) + " products...")
-    
-    for product in products:
-        name = product['name']
-        target_price = product['target_price']
-        
-        print("\n--- Checking: " + name + " ---")
-        current_price = get_price_via_jina_skapiec(name)
-        
-        if current_price is not None:
-            print("Current: " + str(current_price) + " zl | Target: " + str(target_price) + " zl")
-            if current_price <= target_price:
-                message = (
-                    "🔥 <b>DISCOUNT FOUND!</b>\n\n"
-                    "<b>" + name + "</b>\n"
-                    "Price: <b>" + str(current_price) + " zł</b>\n"
-                    "Target: " + str(target_price) + " zł\n"
-                    "Link: https://www.skapiec.pl/site/cat/whole/comp/" + urllib.parse.quote_plus(name)
-                )
-                send_msg(message)
-            else:
-                print("Price is higher than target.")
-        else:
-            print("Failed to get price.")
-            
-        time.sleep(3)
-
-if __name__ == "__main__":
-    main()
+        # УПРОЩЕННЫЙ ПОДХОД ДЛЯ НАДЕЖНОСТИ:
+        # Ищем все последовательности, похожие на цену с валютой
+       
