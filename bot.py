@@ -7,6 +7,7 @@ import re
 
 TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 CHAT_ID = os.getenv('CHAT_ID')
+JINA_KEY = os.getenv('JINA_API_KEY')
 
 def send_msg(text):
     if not TOKEN or not CHAT_ID:
@@ -20,38 +21,39 @@ def send_msg(text):
         print(f"Telegram Error: {e}")
 
 def get_price_via_jina(query):
-    # Формируем ссылку на поиск Ceneo
+    if not JINA_KEY:
+        print("Ошибка: Не настроен JINA_API_KEY")
+        return None
+        
     encoded_query = urllib.parse.quote(query)
     ceneo_url = f"https://www.ceneo.pl/;szukaj={encoded_query}"
     
-    # Используем Jina Reader для обхода защиты Ceneo
-    # Jina зайдет на сайт как браузер и вернет чистый текст
+    # Используем официальный endpoint с ключом
     jina_url = f"https://r.jina.ai/{ceneo_url}"
     
     headers = {
-        'X-With-Generated-Alt': 'true' # Опционально: улучшает описание картинок
+        'Authorization': f'Bearer {JINA_KEY}',
+        'X-With-Generated-Alt': 'true'
     }
     
     try:
-        print(f"Запрос через Jina Reader...")
+        print(f"Запрос через Jina Reader (с ключом)...")
         r = requests.get(jina_url, headers=headers, timeout=20)
         
         if r.status_code != 200:
-            print(f"Jina вернула ошибку: {r.status_code}")
+            print(f"Jina вернула ошибку: {r.status_code} - {r.text[:100]}")
             return None
             
         text = r.text
         prices = []
         
-        # Ищем цены в очищенном тексте
-        # Jina обычно форматирует текст очень чисто, поэтому регулярка сработает отлично
+        # Ищем цены в очищенном тексте от Jina
         matches = re.findall(r'(\d{1,3}(?:\s?\d{3})*[.,]\d{2})\s*zł', text)
         
         for m in matches:
             clean = m.replace(' ', '').replace(',', '.')
             try:
                 p = float(clean)
-                # Фильтруем адекватные цены (от 50 до 100000 злотых)
                 if 50 < p < 100000:
                     prices.append(p)
             except:
@@ -63,8 +65,6 @@ def get_price_via_jina(query):
             return min_p
         else:
             print("Цены не найдены в ответе Jina.")
-            # Для отладки можно раскомментировать следующую строку, чтобы видеть текст
-            # print(text[:500]) 
             return None
             
     except Exception as e:
@@ -99,6 +99,9 @@ def main():
             print("Не удалось получить цену.")
             
         time.sleep(3)
+
+if __name__ == "__main__":
+    main()
 
 if __name__ == "__main__":
     main()
