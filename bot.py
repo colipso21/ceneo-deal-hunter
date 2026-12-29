@@ -23,15 +23,14 @@ def send_msg(text):
         print("Telegram network error: " + str(e))
         return False
 
-def get_price_via_jina(query):
+def get_price_via_jina_skapiec(query):
     if not JINA_KEY:
         print("ERROR: JINA_API_KEY is missing")
         return None
     
-    # ИСПРАВЛЕНИЕ: Используем quote_plus вместо quote
-    # Это заменит пробелы на '+', что правильно для Ceneo
+    # Ищем на Skąpiec вместо Ceneo
     encoded_query = urllib.parse.quote_plus(query)
-    target_url = "https://www.ceneo.pl/;szukaj=" + encoded_query
+    target_url = "https://www.skapiec.pl/site/cat/whole/comp/" + encoded_query
     jina_api_url = "https://r.jina.ai/" + target_url
     
     headers = {
@@ -41,8 +40,8 @@ def get_price_via_jina(query):
     
     result_price = None
     try:
-        print("Requesting Jina for: " + query)
-        print("Target URL: " + target_url)  # Для проверки в логах
+        print("Requesting Jina for Skapiec: " + query)
+        print("Target URL: " + target_url)
         
         r = requests.get(jina_api_url, headers=headers, timeout=20)
         
@@ -52,7 +51,7 @@ def get_price_via_jina(query):
             
         text_content = r.text
         
-        # DEBUG: Print first 600 chars to verify content
+        # DEBUG: Print first 600 chars
         print("--- DEBUG START (First 600 chars) ---")
         print(text_content[:600])
         print("--- DEBUG END ---")
@@ -106,7 +105,7 @@ def main():
         target_price = product['target_price']
         
         print("\n--- Checking: " + name + " ---")
-        current_price = get_price_via_jina(name)
+        current_price = get_price_via_jina_skapiec(name)
         
         if current_price is not None:
             print("Current: " + str(current_price) + " zl | Target: " + str(target_price) + " zl")
@@ -116,7 +115,7 @@ def main():
                     "<b>" + name + "</b>\n"
                     "Price: <b>" + str(current_price) + " zł</b>\n"
                     "Target: " + str(target_price) + " zł\n"
-                    "Link: https://www.ceneo.pl/;szukaj=" + urllib.parse.quote_plus(name)
+                    "Link: https://www.skapiec.pl/site/cat/whole/comp/" + urllib.parse.quote_plus(name)
                 )
                 send_msg(message)
             else:
