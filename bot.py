@@ -29,9 +29,9 @@ def get_price_via_jina(product_url):
         print("ERROR: JINA_API_KEY is missing")
         return None
     
-    # ИСПРАВЛЕНИЕ: Добавляем параметры wait_for_selector и timeout
-    # Это заставляет Jina ждать загрузки конкретного элемента с ценой
-    jina_api_url = "https://r.jina.ai/" + product_url + "?wait_for_selector=.price&timeout=15"
+    # ИСПРАВЛЕНИЕ: Параметры идут ПОСЛЕ ссылки на Jina API, а не после product_url
+    # Формат: https://r.jina.ai/[ЦЕЛЕВАЯ_ССЫЛКА]?параметры_jina
+    jina_api_url = "https://r.jina.ai/" + product_url + "?timeout=15&waitForSelector=.price__value"
     
     headers = {
         'Authorization': 'Bearer ' + JINA_KEY,
@@ -43,7 +43,9 @@ def get_price_via_jina(product_url):
     
     try:
         print("Requesting Jina for: " + product_url)
-        r = requests.get(jina_api_url, headers=headers, timeout=30) # Увеличиваем таймаут запроса
+        print("Full Jina URL: " + jina_api_url) # Для проверки в логах
+        
+        r = requests.get(jina_api_url, headers=headers, timeout=30)
         
         if r.status_code != 200:
             print("Jina error status: " + str(r.status_code))
@@ -59,8 +61,8 @@ def get_price_via_jina(product_url):
     text_content = r.text
     
     # DEBUG: Выводим начало текста
-    print("--- DEBUG START (First 500 chars) ---")
-    print(text_content[:500])
+    print("--- DEBUG START (First 600 chars) ---")
+    print(text_content[:600])
     print("--- DEBUG END ---")
     
     prices = []
