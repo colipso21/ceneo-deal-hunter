@@ -19,14 +19,13 @@ def send_msg(text):
         print(f"Telegram Error: {e}")
 
 def get_price_google_shopping(query):
-    # Используем Google Shopping API через публичный endpoint
-    # Это стабильный источник цен, который агрегирует данные с Ceneo и других сайтов
     encoded_query = urllib.parse.quote(query)
+    # Используем публичный endpoint Google Shopping для получения JSON
     url = f"https://www.google.com/shopping/product/1?output=json&q={encoded_query}&hl=pl&gl=pl"
     
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7'
+        'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8'
     }
     
     try:
@@ -40,8 +39,7 @@ def get_price_google_shopping(query):
         data = r.json()
         prices = []
         
-        # Парсим JSON ответ Google Shopping
-        # Структура может меняться, но обычно цены лежат в offers или shopping_results
+        # Парсим цены из ответа Google
         if 'offers' in data:
             for offer in data['offers']:
                 if 'price' in offer and 'currency' in offer:
@@ -51,10 +49,10 @@ def get_price_google_shopping(query):
                         except:
                             continue
         
-        # Резервный поиск в других полях
+        # Резервный поиск в shopping_results
         if not prices and 'shopping_results' in data:
             for item in data['shopping_results']:
-                if 'price' in item and 'extracted_price' in item:
+                if 'extracted_price' in item:
                     try:
                         prices.append(float(item['extracted_price']))
                     except:
@@ -82,4 +80,24 @@ def main():
         name = p['name']
         target = p['target_price']
         
-        print(f
+        print(f"\n--- {name} ---")
+        price = get_price_google_shopping(name)
+        
+        if price is not None:
+            print(f"Текущая: {price}, Цель: {target}")
+            if price <= target:
+                msg = (
+                    f"🔥 <b>СКИДКА НАЙДЕНА!</b>\n\n"
+                    f"<b>{name}</b>\n"
+                    f"Цена: <b>{price} zł</b>\n"
+                    f"Цель: {target} zł\n"
+                    f"Искать на Ceneo: https://www.ceneo.pl/;szukaj={urllib.parse.quote(name)}"
+                )
+                send_msg(msg)
+        else:
+            print("Не удалось получить цену.")
+            
+        time.sleep(3)
+
+if __name__ == "__main__":
+    main()
